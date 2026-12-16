@@ -1,13 +1,13 @@
 // Uygulamayı güncellediğinde bu sürüm numarasını artır (v2, v3 ...)
-const CACHE = 'talep-arsivi-v3';
+const CACHE = 'talep-arsivi-v4';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './app.js',
   './manifest.webmanifest',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
+  './icon-192.png',
+  './icon-512.png',
 ];
 
 self.addEventListener('install', (e) => {
