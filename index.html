@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f3a5f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Talep Arşivi">
+  <title>Talep Arşivi</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 id="title">Yeni Talep</h1>
+    <button id="menuBtn" class="icon-btn" aria-label="Menü">⋮</button>
+  </header>
+
+  <main>
+    <!-- ============ YENİ TALEP ============ -->
+    <section id="view-new" class="view active">
+      <form id="newForm" autocomplete="off">
+        <div class="photo-box" id="newPhotoBox">
+          <img id="newPhotoPreview" alt="" hidden>
+          <div class="photo-empty" id="newPhotoEmpty">📷<span>Kumaş fotoğrafı</span></div>
+        </div>
+        <div class="row gap">
+          <label class="btn secondary grow">📷 Fotoğraf Çek
+            <input type="file" accept="image/*" capture="environment" id="newCamera" hidden>
+          </label>
+          <label class="btn secondary grow">🖼 Galeriden
+            <input type="file" accept="image/*" id="newGallery" hidden>
+          </label>
+        </div>
+
+        <label class="field">Talep Eden *
+          <input type="text" name="requester" list="dl-requester" required placeholder="Ad Soyad">
+        </label>
+        <label class="field">Marka *
+          <input type="text" name="brand" list="dl-brand" required placeholder="Marka">
+        </label>
+        <label class="field">Talep Tarihi
+          <input type="date" name="date" id="newDate" required>
+        </label>
+        <div class="field">Talep Tipi *
+          <div class="seg" id="newType"></div>
+        </div>
+
+        <button type="submit" class="btn primary big" id="newSubmit">Talebi Oluştur ve Kod Al</button>
+      </form>
+    </section>
+
+    <!-- ============ LİSTE ============ -->
+    <section id="view-list" class="view">
+      <input type="search" id="listSearch" class="search" placeholder="Ara: kod, marka, talep eden, tedarikçi…">
+      <div class="chips" id="statusChips"></div>
+      <div class="chips" id="typeChips"></div>
+      <div id="listInfo" class="muted small"></div>
+      <ul id="list" class="cards"></ul>
+    </section>
+
+    <!-- ============ KOD İLE ARA ============ -->
+    <section id="view-search" class="view">
+      <form id="codeForm" class="code-form" autocomplete="off">
+        <label class="field">Kumaş üzerindeki kod
+          <input type="text" id="codeInput" class="code-input" placeholder="K26-12-001" autocapitalize="characters" spellcheck="false">
+        </label>
+        <button class="btn primary big" type="submit">Kumaşı Getir</button>
+      </form>
+      <p class="muted small">Kısa yazabilirsin: <b>12-5</b> → K26-12-005 · sadece <b>5</b> → tüm aylardaki 5 numaralar listelenir.</p>
+      <div id="codeResult"></div>
+    </section>
+  </main>
+
+  <nav class="tabbar">
+    <button data-view="new" class="active"><span class="ico">＋</span><span>Yeni</span></button>
+    <button data-view="list"><span class="ico">☰</span><span>Liste</span></button>
+    <button data-view="search"><span class="ico">⌕</span><span>Kod Ara</span></button>
+  </nav>
+
+  <!-- ============ KOD OLUŞTU ============ -->
+  <div class="overlay hidden" id="createdModal">
+    <div class="modal center">
+      <div class="muted">Kumaş kodu oluşturuldu</div>
+      <div class="big-code" id="createdCode">K26-12-001</div>
+      <p class="small">Bu kodu kumaşın üzerine yaz. Sonra <b>Kod Ara</b> ekranından bu kodla tüm bilgilere ulaşırsın.</p>
+      <div class="col gap">
+        <button class="btn secondary" id="createdCopy">Kodu Kopyala</button>
+        <button class="btn secondary" id="createdOpen">Kaydı Aç</button>
+        <button class="btn primary" id="createdNew">Yeni Talep Gir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ DETAY / DÜZENLE ============ -->
+  <div class="overlay hidden" id="sheet">
+    <div class="sheet">
+      <div class="sheet-head">
+        <button class="icon-btn dark" id="sheetClose" aria-label="Kapat">✕</button>
+        <div class="sheet-code" id="sheetCode"></div>
+        <button class="icon-btn dark" id="sheetCopy" aria-label="Kodu kopyala">⧉</button>
+      </div>
+      <div class="sheet-body">
+        <div class="photo-box" id="sheetPhotoBox">
+          <img id="sheetPhoto" alt="" hidden>
+          <div class="photo-empty" id="sheetPhotoEmpty">📷<span>Fotoğraf yok</span></div>
+        </div>
+        <div class="row gap">
+          <label class="btn secondary grow small-btn">📷 Yeniden Çek
+            <input type="file" accept="image/*" capture="environment" id="sheetCamera" hidden>
+          </label>
+          <label class="btn secondary grow small-btn">🖼 Galeriden
+            <input type="file" accept="image/*" id="sheetGallery" hidden>
+          </label>
+        </div>
+
+        <h3>Talep Bilgileri</h3>
+        <label class="field">Talep Eden
+          <input type="text" id="eRequester" list="dl-requester">
+        </label>
+        <label class="field">Marka
+          <input type="text" id="eBrand" list="dl-brand">
+        </label>
+        <label class="field">Talep Tarihi
+          <input type="date" id="eDate">
+        </label>
+        <div class="field">Talep Tipi
+          <div class="seg" id="eType"></div>
+        </div>
+
+        <h3>Takip</h3>
+        <div class="field">Talep Durumu
+          <div class="seg status" id="eStatus"></div>
+        </div>
+        <div class="field">Talebin Karşılanma Tarihi
+          <div class="row gap">
+            <input type="date" id="eDone" class="grow">
+            <button type="button" class="btn secondary small-btn" id="eDoneToday">Bugün</button>
+            <button type="button" class="btn secondary small-btn" id="eDoneClear">Sil</button>
+          </div>
+        </div>
+        <label class="field">Tedarikçi
+          <input type="text" id="eSupplier" list="dl-supplier" placeholder="Tedarikçi adı">
+        </label>
+        <label class="field">Açıklama
+          <textarea id="eNote" rows="3" placeholder="Not / açıklama"></textarea>
+        </label>
+        <div class="muted small" id="eMeta"></div>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn danger" id="sheetDelete">Sil</button>
+        <button class="btn primary grow" id="sheetSave">Kaydet</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ TAM EKRAN FOTO ============ -->
+  <div class="overlay hidden photo-view" id="photoView"><img id="photoViewImg" alt=""></div>
+
+  <!-- ============ MENÜ ============ -->
+  <div class="overlay hidden" id="menu">
+    <div class="modal">
+      <h3>Veri İşlemleri</h3>
+      <p class="muted small" id="menuInfo"></p>
+      <div class="col gap">
+        <button class="btn secondary" id="mExport">Excel'e Aktar (CSV)</button>
+        <button class="btn secondary" id="mBackup">Yedek Al (fotoğraflarla)</button>
+        <label class="btn secondary">Yedekten Geri Yükle
+          <input type="file" accept="application/json,.json" id="mRestore" hidden>
+        </label>
+        <button class="btn" id="mClose">Kapat</button>
+      </div>
+      <p class="muted small">Veriler yalnızca bu telefonda saklanır. Telefon değişimi veya tarayıcı verisi silinmesine karşı düzenli yedek al.</p>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <datalist id="dl-requester"></datalist>
+  <datalist id="dl-brand"></datalist>
+  <datalist id="dl-supplier"></datalist>
+
+  <script src="app.js"></script>
+</body>
+</html>
