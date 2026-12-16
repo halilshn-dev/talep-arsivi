@@ -16,7 +16,8 @@ Telefonda uygulama gibi çalışır (PWA), internet olmadan da açılır. Verile
 Kayıt detayında girilen/değiştirilen takip bilgileri:
 - **Talep Durumu:** Devam ediyor (varsayılan) / Tamamlandı / İptal edildi
 - **Talebin Karşılanma Tarihi:** sonradan eklenir, değiştirilir veya silinir ("Tamamlandı" seçilince boşsa bugünün tarihi otomatik gelir)
-- **Tedarikçi** ve **Açıklama** (ayrı alanlar)
+- **Tedarikçiler:** her tedarikçi için görsel + ad, **＋ Tedarikçi Ekle** ile istenen kadar tedarikçi. Her tedarikçi satırı otomatik **benzersiz kod** alır (`K26-12-001-T1`, `-T2` …); bu kod tedarikçi numunesinin üzerine yazılır. **Tamamlandı** için en az bir tedarikçi ve her tedarikçinin görseli zorunludur.
+- **Açıklama** (talep geneli için)
 
 Sağ üstteki **⋮** menüsünden:
 - **Excel'e Aktar (CSV)** – tüm kayıtlar, Türkçe Excel'de doğrudan açılır (karşılanma süresi gün olarak dahil)
@@ -25,6 +26,8 @@ Sağ üstteki **⋮** menüsünden:
 
 ## Kod yapısı
 `K` + yıl (2 hane) + `-` + ay (2 hane) + `-` + sıra no (3 hane) → `K26-12-001`, `K26-12-002` … Sıra **her ay 001'den** başlar (ayda 999 talebe kadar). Ay bilgisi koddan okunduğu için kumaşın ne zaman geldiği de kodla anlaşılır.
+
+**Tedarikçi kodu:** talep kodu + `-T` + tedarikçi sıra no → `K26-12-001-T1`. Silinen tedarikçinin numarası tekrar verilmez. Kod Ara ekranında `K26-12-001-T2` (veya kısaca `12-1-T2`) yazılınca talep açılır ve o tedarikçi vurgulanır.
 
 ## GitHub Pages'e yükleme (5 dk)
 1. GitHub'da yeni bir repo aç (ör. `talep-arsivi`). Public olmalı (ücretsiz Pages için).

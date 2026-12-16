@@ -69,7 +69,7 @@
         </label>
         <button class="btn primary big" type="submit">Kumaşı Getir</button>
       </form>
-      <p class="muted small">Kısa yazabilirsin: <b>12-5</b> → K26-12-005 · sadece <b>5</b> → tüm aylardaki 5 numaralar listelenir.</p>
+      <p class="muted small">Kısa yazabilirsin: <b>12-5</b> → K26-12-005 · sadece <b>5</b> → tüm aylardaki 5 numaralar listelenir.<br>Tedarikçi kodu da girilebilir: <b>K26-12-005-T2</b> veya <b>12-5-T2</b> → talep açılır, o tedarikçi vurgulanır.</p>
       <div id="codeResult"></div>
     </section>
   </main>
@@ -141,9 +141,11 @@
             <button type="button" class="btn secondary small-btn" id="eDoneClear">Sil</button>
           </div>
         </div>
-        <label class="field">Tedarikçi
-          <input type="text" id="eSupplier" list="dl-supplier" placeholder="Tedarikçi adı">
-        </label>
+        <div class="field">Tedarikçiler <span class="small">(tamamlandı için görsel zorunlu)</span>
+          <div id="supList"></div>
+          <button type="button" class="btn secondary sup-add" id="supAdd">＋ Tedarikçi Ekle</button>
+          <input type="file" accept="image/*" id="supFile" hidden>
+        </div>
         <label class="field">Açıklama
           <textarea id="eNote" rows="3" placeholder="Not / açıklama"></textarea>
         </label>

@@ -200,17 +200,60 @@ const blobToDataURL = (blob) => new Promise((res, rej) => {
   fr.onerror = () => rej(fr.error);
   fr.readAsDataURL(blob);
 });
-async function dataURLToBlob(dataURL) { return (await fetch(dataURL)).blob(); }
-
+/**
+ * Fotoğrafı küçültür ve METİN (dataURL) olarak döndürür.
+ * Not: iPhone'da (Safari/WebKit) veritabanına "Blob" olarak kaydedilen görseller
+ * sonradan açılırken bozulabiliyor ("?" işareti). Bu yüzden görseller metin olarak saklanır.
+ */
 async function processImage(file) {
   const { img, url } = await loadImage(file);
   try {
-    const photo = await drawToBlob(img, PHOTO_MAX, 0.82);
+    const photo = await blobToDataURL(await drawToBlob(img, PHOTO_MAX, 0.8));
     const thumb = await blobToDataURL(await drawToBlob(img, THUMB_MAX, 0.7));
     return { photo, thumb };
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+/** Eski sürümde Blob olarak kaydedilmiş fotoğrafları metne çevirir; okunamıyorsa boşaltır. */
+async function migrateRecord(r) {
+  let changed = false;
+  if (r.photo && typeof r.photo !== 'string') {
+    try { r.photo = await blobToDataURL(r.photo); } catch { r.photo = ''; }
+    changed = true;
+  }
+  if (!Array.isArray(r.suppliers)) {
+    r.suppliers = r.supplier ? [{ name: r.supplier, photo: '', thumb: '' }] : [];
+    delete r.supplier;
+    changed = true;
+  }
+  // Her tedarikçiye benzersiz kod: <talep kodu>-T1, -T2 ... (numaralar silinse de tekrar kullanılmaz)
+  let seq = r.supSeq || 0;
+  for (const x of r.suppliers) {
+    const m = /-T(\d+)$/.exec(x.code || '');
+    if (m) seq = Math.max(seq, parseInt(m[1], 10));
+  }
+  for (const x of r.suppliers) {
+    if (!x.code) { seq++; x.code = `${r.code}-T${seq}`; changed = true; }
+  }
+  if ((r.supSeq || 0) !== seq) { r.supSeq = seq; changed = true; }
+  return changed;
+}
+async function migrateAll() {
+  const all = await dbAll();
+  for (const r of all) {
+    if (await migrateRecord(r)) await dbPut(r);
+  }
+}
+
+/** Kayıttaki tedarikçi adlarını döndürür. */
+function supplierCodes(r) {
+  return Array.isArray(r.suppliers) ? r.suppliers.map((s) => s.code).filter(Boolean) : [];
+}
+function supplierNames(r) {
+  if (Array.isArray(r.suppliers)) return r.suppliers.map((s) => s.name).filter(Boolean);
+  return r.supplier ? [r.supplier] : [];
 }
 
 /* =========================================================
@@ -238,14 +281,15 @@ async function refreshDatalists(all) {
   };
   fill('#dl-requester', 'requester');
   fill('#dl-brand', 'brand');
-  fill('#dl-supplier', 'supplier');
+  const sups = [...new Set(all.flatMap(supplierNames).map((s) => s.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr'));
+  $('#dl-supplier').innerHTML = sups.map((v) => `<option value="${esc(v)}">`).join('');
 }
 
 /* =========================================================
    YENİ TALEP EKRANI
    ========================================================= */
 const newType = makeSeg($('#newType'), TYPES);
-let newPhoto = null;   // { photo: Blob, thumb: dataURL }
+let newPhoto = null;   // { photo: dataURL, thumb: dataURL }
 
 function resetNewForm() {
   $('#newForm').reset();
@@ -264,8 +308,7 @@ async function onNewPhoto(e) {
   try {
     newPhoto = await processImage(file);
     const prev = $('#newPhotoPreview');
-    if (prev.src && prev.src.startsWith('blob:')) URL.revokeObjectURL(prev.src);
-    prev.src = URL.createObjectURL(newPhoto.photo);
+    prev.src = newPhoto.photo;
     prev.hidden = false;
     $('#newPhotoEmpty').hidden = true;
   } catch (err) {
@@ -295,9 +338,9 @@ $('#newForm').addEventListener('submit', async (e) => {
       requester, brand, date, type,
       status: DEFAULT_STATUS,
       doneDate: '',
-      supplier: '',
+      suppliers: [],
       note: '',
-      photo: newPhoto ? newPhoto.photo : null,
+      photo: newPhoto ? newPhoto.photo : '',
       thumb: newPhoto ? newPhoto.thumb : '',
       createdAt: now,
       updatedAt: now,
@@ -349,7 +392,7 @@ function cardHTML(r) {
       <div class="card-top"><span class="code">${esc(r.code)}</span><span class="badge ${statusClass(r.status)}">${esc(r.status)}</span></div>
       <div class="line"><b>${esc(r.brand)}</b> · ${esc(r.type)}</div>
       <div class="line muted">${esc(r.requester)} · ${fmtDate(r.date)}</div>
-      ${r.supplier ? `<div class="line muted">Tedarikçi: ${esc(r.supplier)}</div>` : ''}
+      ${supplierNames(r).length ? `<div class="line muted">Tedarikçi: ${esc(supplierNames(r).join(', '))}</div>` : ''}
       ${doneInfo ? `<div class="line small muted">${doneInfo}</div>` : ''}
     </div>
   </li>`;
@@ -365,8 +408,8 @@ async function renderList() {
     (typeFilter === 'Tüm tipler' || r.type === typeFilter));
   if (q) {
     rows = rows.filter((r) =>
-      (qCode && normCode(r.code).includes(qCode)) ||
-      trLower([r.brand, r.requester, r.supplier, r.note, r.type].join(' ')).includes(q));
+      (qCode && [r.code, ...supplierCodes(r)].some((c) => normCode(c).includes(qCode))) ||
+      trLower([r.brand, r.requester, ...supplierNames(r), r.note, r.type].join(' ')).includes(q));
   }
   rows.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt - a.createdAt);
   $('#listInfo').textContent = `${rows.length} kayıt`;
@@ -388,16 +431,30 @@ $('#codeForm').addEventListener('submit', async (e) => {
   const raw = $('#codeInput').value.trim();
   const out = $('#codeResult');
   if (!raw) return;
-  const n = normCode(raw);
   const all = await dbAll();
+
+  // Tedarikçi kodu mu? (ör. K26-12-001-T2 veya 12-1-T2)
+  let supNo = null;
+  let base = raw;
+  const tm = /[\s\-\/]*T\s*(\d+)\s*$/i.exec(raw);
+  if (tm) { supNo = parseInt(tm[1], 10); base = raw.slice(0, tm.index); }
+  const n = normCode(base);
+  const openFound = (rec) => {
+    out.innerHTML = '';
+    if (supNo === null) return openSheet(rec.code);
+    const supCode = `${rec.code}-T${supNo}`;
+    const has = (rec.suppliers || []).some((x) => x.code === supCode);
+    if (!has) toast(`${supCode} bulunamadı, talep açıldı`);
+    return openSheet(rec.code, has ? supCode : null);
+  };
 
   // 1) Birebir eşleşme
   const stripK = (s) => s.replace(/^[A-Z]+/, '');
   const exact = all.find((r) => normCode(r.code) === n) || all.find((r) => stripK(normCode(r.code)) === stripK(n));
-  if (exact) { out.innerHTML = ''; return openSheet(exact.code); }
+  if (exact) return openFound(exact);
 
   // 2) Kısa yazım: "5" → sıra no 5 | "12-5" → Aralık ayı 5 nolu | "26-12-5" → tam kod
-  const groups = (raw.match(/\d+/g) || []).map((g) => parseInt(g, 10));
+  const groups = (base.match(/\d+/g) || []).map((g) => parseInt(g, 10));
   let matches = [];
   if (groups.length >= 1 && groups.length <= 3) {
     const [yy, mm, seq] = groups.length === 3 ? groups : groups.length === 2 ? [null, ...groups] : [null, null, groups[0]];
@@ -409,7 +466,7 @@ $('#codeForm').addEventListener('submit', async (e) => {
       return true;
     });
   }
-  if (matches.length === 1) { out.innerHTML = ''; return openSheet(matches[0].code); }
+  if (matches.length === 1) return openFound(matches[0]);
   if (matches.length > 1) {
     matches.sort((a, b) => b.createdAt - a.createdAt);
     out.innerHTML = `<p class="muted small">Birden fazla kayıt bulundu:</p><ul class="cards">${matches.map(cardHTML).join('')}</ul>`;
@@ -427,47 +484,120 @@ $('#codeResult').addEventListener('click', (e) => {
    ========================================================= */
 const eType = makeSeg($('#eType'), TYPES);
 const eStatus = makeSeg($('#eStatus'), STATUSES, (v) => {
-  if (v === 'Tamamlandı' && !$('#eDone').value) {
-    $('#eDone').value = todayISO();
-    toast('Karşılanma tarihi bugün olarak dolduruldu');
+  if (v !== 'Tamamlandı') return;
+  if (!$('#eDone').value) $('#eDone').value = todayISO();
+  if (!sups.some((x) => x.name || x.photo)) {
+    if (!sups.length) sups.push(newSup());
+    renderSups();
   }
+  toast('Tamamlandı için tedarikçi adı ve görseli gerekli');
+  setTimeout(() => $('#supList').scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
 });
 let current = null;       // açık kayıt
-let pendingPhoto = null;  // değiştirilen yeni fotoğraf
-let sheetPhotoURL = '';
+let pendingPhoto = null;  // değiştirilen yeni kumaş fotoğrafı
+let sups = [];            // düzenlenen tedarikçiler: [{ code, name, photo, thumb }]
+let supSeq = 0;           // bu talepte verilen son tedarikçi numarası
 
-function setSheetPhoto(blob) {
-  if (sheetPhotoURL) URL.revokeObjectURL(sheetPhotoURL);
-  sheetPhotoURL = blob ? URL.createObjectURL(blob) : '';
-  $('#sheetPhoto').hidden = !blob;
-  $('#sheetPhotoEmpty').hidden = !!blob;
-  if (blob) $('#sheetPhoto').src = sheetPhotoURL; else $('#sheetPhoto').removeAttribute('src');
+function newSup() {
+  supSeq++;
+  return { code: `${current.code}-T${supSeq}`, name: '', photo: '', thumb: '' };
+}
+let supPhotoTarget = -1;  // görsel eklenecek tedarikçi satırı
+
+function setSheetPhoto(src) {
+  $('#sheetPhoto').hidden = !src;
+  $('#sheetPhotoEmpty').hidden = !!src;
+  if (src) $('#sheetPhoto').src = src; else $('#sheetPhoto').removeAttribute('src');
 }
 
-async function openSheet(code) {
+/* ---------- Tedarikçi satırları ---------- */
+function renderSups() {
+  $('#supList').innerHTML = sups.map((x, i) => `
+    <div class="sup" data-i="${i}" data-code="${esc(x.code)}">
+      <div class="sup-photo ${x.photo ? 'has' : ''}" data-act="${x.photo ? 'view' : 'pick'}">
+        ${x.photo ? `<img src="${x.thumb || x.photo}" alt=""><button type="button" class="sup-change" data-act="pick" aria-label="Görseli değiştir">↻</button>`
+                  : '<span>📷<br>Görsel</span>'}
+      </div>
+      <div class="sup-mid">
+        <button type="button" class="sup-code" data-act="copy" title="Kodu kopyala">${esc(x.code)} <span>⧉</span></button>
+        <input type="text" class="sup-name" list="dl-supplier" placeholder="Tedarikçi adı" value="${esc(x.name)}">
+      </div>
+      <button type="button" class="icon-btn dark sup-del" data-act="del" aria-label="Tedarikçiyi kaldır">✕</button>
+    </div>`).join('') || '<div class="muted small sup-empty">Henüz tedarikçi eklenmedi.</div>';
+}
+$('#supList').addEventListener('input', (e) => {
+  const row = e.target.closest('.sup');
+  if (row && e.target.classList.contains('sup-name')) sups[+row.dataset.i].name = e.target.value;
+});
+$('#supList').addEventListener('click', (e) => {
+  const actEl = e.target.closest('[data-act]');
+  const row = e.target.closest('.sup');
+  if (!actEl || !row) return;
+  const i = +row.dataset.i;
+  const act = actEl.dataset.act;
+  if (act === 'pick') { e.stopPropagation(); supPhotoTarget = i; $('#supFile').click(); }
+  else if (act === 'view') openPhotoView(sups[i].photo);
+  else if (act === 'copy') copyText(sups[i].code);
+  else if (act === 'del') {
+    if ((sups[i].name || sups[i].photo) && !confirm(`${sups[i].code} ${sups[i].name || ''} kaldırılsın mı? (Bu kod tekrar kullanılmaz)`)) return;
+    sups.splice(i, 1);
+    renderSups();
+  }
+});
+$('#supAdd').addEventListener('click', () => {
+  sups.push(newSup());
+  renderSups();
+  const inputs = document.querySelectorAll('#supList .sup-name');
+  inputs[inputs.length - 1].focus();
+});
+$('#supFile').addEventListener('change', async (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file || supPhotoTarget < 0 || !sups[supPhotoTarget]) return;
+  try {
+    const { photo, thumb } = await processImage(file);
+    sups[supPhotoTarget].photo = photo;
+    sups[supPhotoTarget].thumb = thumb;
+    renderSups();
+  } catch { toast('Görsel yüklenemedi'); }
+});
+
+async function openSheet(code, highlightSup) {
   const r = await dbGet(code);
   if (!r) return toast('Kayıt bulunamadı');
+  if (await migrateRecord(r)) await dbPut(r);
   current = r;
   pendingPhoto = null;
   $('#sheetCode').textContent = r.code;
-  setSheetPhoto(r.photo);
+  setSheetPhoto(r.photo || r.thumb);
   $('#eRequester').value = r.requester || '';
   $('#eBrand').value = r.brand || '';
   $('#eDate').value = r.date || '';
   eType.set(r.type);
   eStatus.set(r.status || DEFAULT_STATUS);
   $('#eDone').value = r.doneDate || '';
-  $('#eSupplier').value = r.supplier || '';
+  supSeq = r.supSeq || 0;
+  sups = (r.suppliers || []).map((x) => ({ code: x.code, name: x.name || '', photo: x.photo || '', thumb: x.thumb || '' }));
+  renderSups();
   $('#eNote').value = r.note || '';
   $('#eMeta').textContent = `Oluşturma: ${fmtDateTime(r.createdAt)} · Son güncelleme: ${fmtDateTime(r.updatedAt)}`;
   $('#sheet').classList.remove('hidden');
   $('.sheet-body').scrollTop = 0;
+  if (highlightSup) {
+    const row = document.querySelector(`#supList .sup[data-code="${CSS.escape(highlightSup)}"]`);
+    if (row) {
+      setTimeout(() => row.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+      row.classList.add('hit');
+      setTimeout(() => row.classList.remove('hit'), 3000);
+    }
+  }
 }
 function closeSheet() {
   $('#sheet').classList.add('hidden');
-  setSheetPhoto(null);
+  setSheetPhoto('');
   current = null;
   pendingPhoto = null;
+  sups = [];
 }
 
 async function onSheetPhoto(e) {
@@ -482,11 +612,21 @@ async function onSheetPhoto(e) {
 }
 $('#sheetCamera').addEventListener('change', onSheetPhoto);
 $('#sheetGallery').addEventListener('change', onSheetPhoto);
-$('#sheetPhoto').addEventListener('click', () => openPhotoView(sheetPhotoURL));
+$('#sheetPhoto').addEventListener('click', (e) => openPhotoView(e.target.src));
 $('#eDoneToday').addEventListener('click', () => { $('#eDone').value = todayISO(); });
 $('#eDoneClear').addEventListener('click', () => { $('#eDone').value = ''; });
 $('#sheetClose').addEventListener('click', closeSheet);
 $('#sheetCopy').addEventListener('click', () => current && copyText(current.code));
+
+function flagSup(i, msg) {
+  toast(msg);
+  const row = document.querySelectorAll('#supList .sup')[i];
+  if (row) {
+    row.classList.add('warn');
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => row.classList.remove('warn'), 2500);
+  }
+}
 
 $('#sheetSave').addEventListener('click', async () => {
   if (!current) return;
@@ -496,16 +636,30 @@ $('#sheetSave').addEventListener('click', async () => {
   const doneDate = $('#eDone').value;
   const date = $('#eDate').value || current.date;
   if (doneDate && date && doneDate < date) return toast('Karşılanma tarihi talep tarihinden önce olamaz');
+  const status = eStatus.get() || DEFAULT_STATUS;
+
+  // Tedarikçi kontrolleri (boş satırlar yok sayılır)
+  const rows = sups.map((x, i) => ({ i, code: x.code, name: x.name.trim(), photo: x.photo, thumb: x.thumb })).filter((x) => x.name || x.photo);
+  const noName = rows.find((x) => !x.name);
+  if (noName) return flagSup(noName.i, 'Görsel eklenen tedarikçinin adını gir');
+  if (status === 'Tamamlandı') {
+    if (!rows.length) return flagSup(0, 'Tamamlandı için en az bir tedarikçi adı ve görseli gerekli');
+    const noPhoto = rows.find((x) => !x.photo);
+    if (noPhoto) return flagSup(noPhoto.i, `"${noPhoto.name}" için görsel ekle`);
+  }
+
   const updated = {
     ...current,
     requester, brand, date,
     type: eType.get() || current.type,
-    status: eStatus.get() || DEFAULT_STATUS,
+    status,
     doneDate,
-    supplier: $('#eSupplier').value.trim(),
+    suppliers: rows.map(({ code, name, photo, thumb }) => ({ code, name, photo: photo || '', thumb: thumb || '' })),
+    supSeq,
     note: $('#eNote').value.trim(),
     updatedAt: Date.now(),
   };
+  delete updated.supplier;
   if (pendingPhoto) { updated.photo = pendingPhoto.photo; updated.thumb = pendingPhoto.thumb; }
   try {
     await dbPut(updated);
@@ -559,7 +713,7 @@ function download(filename, blob) {
 
 $('#mExport').addEventListener('click', async () => {
   const all = (await dbAll()).sort((a, b) => (a.date || '').localeCompare(b.date || '') || a.createdAt - b.createdAt);
-  const head = ['Kod', 'Talep Tarihi', 'Talep Eden', 'Marka', 'Talep Tipi', 'Durum', 'Karşılanma Tarihi', 'Süre (gün)', 'Tedarikçi', 'Açıklama', 'Oluşturma', 'Son Güncelleme'];
+  const head = ['Kod', 'Talep Tarihi', 'Talep Eden', 'Marka', 'Talep Tipi', 'Durum', 'Karşılanma Tarihi', 'Süre (gün)', 'Tedarikçi', 'Tedarikçi Sayısı', 'Görselli Tedarikçi', 'Açıklama', 'Oluşturma', 'Son Güncelleme'];
   const cell = (v) => {
     const s = String(v ?? '');
     return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -569,7 +723,8 @@ $('#mExport').addEventListener('click', async () => {
     lines.push([
       r.code, fmtDate(r.date), r.requester, r.brand, r.type, r.status,
       r.doneDate ? fmtDate(r.doneDate) : '', r.doneDate ? daysBetween(r.date, r.doneDate) : '',
-      r.supplier, r.note, fmtDateTime(r.createdAt), fmtDateTime(r.updatedAt),
+      (r.suppliers || []).filter((x) => x.name).map((x) => `${x.code} ${x.name}`).join(', '), supplierNames(r).length, (r.suppliers || []).filter((x) => x.photo).length,
+      r.note, fmtDateTime(r.createdAt), fmtDateTime(r.updatedAt),
     ].map(cell).join(';'));
   }
   const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
@@ -579,12 +734,9 @@ $('#mExport').addEventListener('click', async () => {
 
 $('#mBackup').addEventListener('click', async () => {
   toast('Yedek hazırlanıyor…');
-  const all = await dbAll();
-  const out = [];
-  for (const r of all) {
-    out.push({ ...r, photo: r.photo ? await blobToDataURL(r.photo) : null });
-  }
-  const blob = new Blob([JSON.stringify({ app: 'kumas-talep', version: 1, exportedAt: new Date().toISOString(), records: out })], { type: 'application/json' });
+  await migrateAll();
+  const out = await dbAll();
+  const blob = new Blob([JSON.stringify({ app: 'talep-arsivi', version: 2, exportedAt: new Date().toISOString(), records: out })], { type: 'application/json' });
   download(`talep-arsivi-yedek-${todayISO()}.json`, blob);
 });
 
@@ -599,7 +751,9 @@ $('#mRestore').addEventListener('change', async (e) => {
     if (!confirm(`${recs.length} kayıt yüklenecek. Aynı koda sahip mevcut kayıtların üzerine yazılır. Devam edilsin mi?`)) return;
     for (const r of recs) {
       if (!r.code) continue;
-      await dbPut({ ...r, photo: r.photo ? await dataURLToBlob(r.photo) : null });
+      const rec = { ...r };
+      await migrateRecord(rec);
+      await dbPut(rec);
     }
     await syncCounters(recs);
     toast(`${recs.length} kayıt geri yüklendi`);
@@ -616,7 +770,7 @@ $('#mRestore').addEventListener('change', async (e) => {
    BAŞLANGIÇ
    ========================================================= */
 resetNewForm();
-refreshDatalists();
+migrateAll().catch(() => {}).finally(() => refreshDatalists());
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
