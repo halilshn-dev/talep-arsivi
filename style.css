@@ -217,3 +217,20 @@ main { padding: 14px; max-width: 640px; margin: 0 auto; }
 }
 .sup-code span { font-weight: 400; color: var(--muted); }
 .sup-name { width: 100%; }
+
+/* ---------- Marka seçici ---------- */
+.picker-wrap { position: relative; }
+.picker {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30;
+  max-height: 264px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  background: #fff; border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .18);
+  display: grid; grid-template-columns: repeat(3, 1fr);
+}
+.picker button {
+  border: 0; border-bottom: 1px solid #f0f2f5; background: #fff; color: var(--text);
+  padding: 13px 8px; font-size: 16px; font-weight: 600; letter-spacing: .5px;
+  font-family: inherit; cursor: pointer; text-align: center;
+}
+.picker button:active { background: #eef2f7; }
+.picker-empty { grid-column: 1 / -1; padding: 12px; color: var(--muted); font-size: 14px; text-align: center; }

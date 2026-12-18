@@ -38,9 +38,11 @@
         <label class="field">Talep Eden *
           <input type="text" name="requester" list="dl-requester" required placeholder="Ad Soyad">
         </label>
-        <label class="field">Marka *
-          <input type="text" name="brand" list="dl-brand" required placeholder="Marka">
-        </label>
+        <div class="field">Marka *
+          <div class="picker-wrap">
+            <input type="text" name="brand" required placeholder="Yaz veya listeden seç (ör. BGA8)" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          </div>
+        </div>
         <label class="field">Talep Tarihi
           <input type="date" name="date" id="newDate" required>
         </label>
@@ -120,9 +122,11 @@
         <label class="field">Talep Eden
           <input type="text" id="eRequester" list="dl-requester">
         </label>
-        <label class="field">Marka
-          <input type="text" id="eBrand" list="dl-brand">
-        </label>
+        <div class="field">Marka
+          <div class="picker-wrap">
+            <input type="text" id="eBrand" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          </div>
+        </div>
         <label class="field">Talep Tarihi
           <input type="date" id="eDate">
         </label>
@@ -149,6 +153,9 @@
         <label class="field">Açıklama
           <textarea id="eNote" rows="3" placeholder="Not / açıklama"></textarea>
         </label>
+        <label class="field">Alınan Aksiyonlar
+          <textarea id="eActions" rows="3" placeholder="Yapılan / alınan aksiyonlar"></textarea>
+        </label>
         <div class="muted small" id="eMeta"></div>
       </div>
       <div class="sheet-foot">
@@ -167,7 +174,7 @@
       <h3>Veri İşlemleri</h3>
       <p class="muted small" id="menuInfo"></p>
       <div class="col gap">
-        <button class="btn secondary" id="mExport">Excel'e Aktar (CSV)</button>
+        <button class="btn secondary" id="mExport">Excel'e Aktar (görselli)</button>
         <button class="btn secondary" id="mBackup">Yedek Al (fotoğraflarla)</button>
         <label class="btn secondary">Yedekten Geri Yükle
           <input type="file" accept="application/json,.json" id="mRestore" hidden>
@@ -181,7 +188,6 @@
   <div id="toast" class="toast"></div>
 
   <datalist id="dl-requester"></datalist>
-  <datalist id="dl-brand"></datalist>
   <datalist id="dl-supplier"></datalist>
 
   <script src="app.js"></script>

@@ -1,5 +1,5 @@
 // Uygulamayı güncellediğinde bu sürüm numarasını artır (v2, v3 ...)
-const CACHE = 'talep-arsivi-v4';
+const CACHE = 'talep-arsivi-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const ASSETS = [
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
+  './exceljs.min.js',
 ];
 
 self.addEventListener('install', (e) => {
