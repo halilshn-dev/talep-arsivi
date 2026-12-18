@@ -1,5 +1,5 @@
 // Uygulamayı güncellediğinde bu sürüm numarasını artır (v2, v3 ...)
-const CACHE = 'talep-arsivi-v5';
+const CACHE = 'talep-arsivi-v6';
 const ASSETS = [
   './',
   './index.html',

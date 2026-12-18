@@ -234,3 +234,15 @@ main { padding: 14px; max-width: 640px; margin: 0 auto; }
 }
 .picker button:active { background: #eef2f7; }
 .picker-empty { grid-column: 1 / -1; padding: 12px; color: var(--muted); font-size: 14px; text-align: center; }
+
+/* ---------- Güncelleme bildirimi ---------- */
+.update-banner {
+  position: fixed; left: 12px; right: 12px; bottom: calc(78px + var(--safe-b)); z-index: 90;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: var(--navy); color: #fff; padding: 10px 12px 10px 16px; border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .3); font-size: 15px; font-weight: 600;
+}
+.update-banner button {
+  background: #E0A43A; color: #14213D; border: 0; border-radius: 8px; padding: 9px 16px;
+  font-size: 15px; font-weight: 700; font-family: inherit; cursor: pointer;
+}

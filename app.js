@@ -3,6 +3,7 @@
 /* =========================================================
    AYARLAR — buradan kolayca değiştirilebilir
    ========================================================= */
+const APP_VERSION = '2026.12.18';   // her güncellemede değiştir (menüde görünür)
 const TYPES = ['Metraj', 'Kartela', 'Numune Topu'];
 const STATUSES = ['Devam ediyor', 'Tamamlandı', 'İptal edildi'];
 const DEFAULT_STATUS = 'Devam ediyor';
@@ -764,7 +765,7 @@ $('#photoView').addEventListener('click', () => $('#photoView').classList.add('h
    ========================================================= */
 $('#menuBtn').addEventListener('click', async () => {
   const all = await dbAll();
-  $('#menuInfo').textContent = `Toplam ${all.length} talep kayıtlı.`;
+  $('#menuInfo').textContent = `Toplam ${all.length} talep kayıtlı · Sürüm ${APP_VERSION}`;
   $('#menu').classList.remove('hidden');
 });
 $('#mClose').addEventListener('click', () => $('#menu').classList.add('hidden'));
@@ -952,9 +953,50 @@ attachPicker($('#eBrand'), BRANDS);
 resetNewForm();
 migrateAll().catch(() => {}).finally(() => refreshDatalists());
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+/* ---------- Güncelleme ----------
+   iPhone'da ana ekrandan açılan uygulamada "aşağı çekip yenileme" yok.
+   Bu yüzden: (1) menüde "Güncellemeleri Denetle" butonu,
+   (2) uygulama her öne geldiğinde arka planda kontrol + yeni sürüm gelince "Yenile" bildirimi. */
+const CORE_FILES = ['./', 'index.html', 'app.js', 'style.css', 'sw.js', 'manifest.webmanifest'];
+let reloading = false;
+
+function showUpdateBanner() {
+  if ($('#updateBanner')) return;
+  const b = document.createElement('div');
+  b.id = 'updateBanner';
+  b.className = 'update-banner';
+  b.innerHTML = '<span>Yeni sürüm hazır</span><button type="button">Yenile</button>';
+  b.querySelector('button').addEventListener('click', () => location.reload());
+  document.body.appendChild(b);
 }
+
+async function checkForUpdate(manual) {
+  try {
+    if (manual) toast('Güncellemeler denetleniyor…');
+    // Telefonun önbelleğini atlayıp dosyaları GitHub'dan yeniden indir
+    await Promise.all(CORE_FILES.map((u) => fetch(u, { cache: 'reload' }).catch(() => null)));
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (reg) await reg.update();
+    if (manual) { reloading = true; location.reload(); }
+  } catch (err) {
+    if (manual) toast('Güncelleme denetlenemedi (internet bağlantısını kontrol et)');
+  }
+}
+
+if ('serviceWorker' in navigator) {
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController && !reloading) showUpdateBanner();
+  });
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  // Uygulama arka plandan öne gelince sessizce kontrol et
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState !== 'visible') return;
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (reg) reg.update().catch(() => {});
+  });
+}
+$('#mUpdate').addEventListener('click', () => checkForUpdate(true));
 // Geri tuşu / ESC ile açık pencereleri kapat
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;

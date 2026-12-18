@@ -23,6 +23,7 @@ Sağ üstteki **⋮** menüsünden:
 - **Excel'e Aktar (görselli)** – gerçek .xlsx dosyası; **her tedarikçi ayrı satır** (2 tedarikçili talep = 2 satır), kumaş ve tedarikçi görselleri hücrelerde, durum renkli, filtreli başlık
 - **Yedek Al** – fotoğraflar dahil tek JSON dosyası
 - **Yedekten Geri Yükle** – yeni telefona taşıma veya geri alma için
+- **Güncellemeleri Denetle** – GitHub'daki son sürümü indirip uygulamayı yeniler (iPhone'da aşağı çekip yenileme olmadığı için). Menüde sürüm numarası da görünür; yeni sürüm arka planda gelirse ekranda **Yenile** bildirimi çıkar.
 
 ## Kod yapısı
 `K` + yıl (2 hane) + `-` + ay (2 hane) + `-` + sıra no (3 hane) → `K26-12-001`, `K26-12-002` … Sıra **her ay 001'den** başlar (ayda 999 talebe kadar). Ay bilgisi koddan okunduğu için kumaşın ne zaman geldiği de kodla anlaşılır.
@@ -54,7 +55,7 @@ const BRANDS = ['BGA8', 'BGC8', /* ... */];                  // marka listesi
 const CODE_PREFIX = 'K';                                       // kod ön eki
 const SEQ_DIGITS = 3;                                          // sıra no hane sayısı
 ```
-Dosyaları değiştirip GitHub'a yükledikten sonra `sw.js` içindeki `CACHE = 'talep-arsivi-v1'` değerini `v2`, `v3` … diye artır ki telefonlar yeni sürümü alsın.
+`app.js` içindeki `APP_VERSION` değerini de güncelle (menüde görünür). Dosyaları değiştirip GitHub'a yükledikten sonra `sw.js` içindeki `CACHE = 'talep-arsivi-v1'` değerini `v2`, `v3` … diye artır ki telefonlar yeni sürümü alsın.
 
 ## Dosyalar
 ```
